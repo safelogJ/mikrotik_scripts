@@ -542,11 +542,18 @@
 
             const parsedInfo = parseFilamentInfo(rawFilamentName);
             const jobTime = job.end_time || job.start_time || 0;
-            const lengthMeters = (job.filament_used || meta.filament_total || 0) / 1000;
 
-            let weightGrams = meta.filament_weight_total || 0;
-            if (!weightGrams || weightGrams <= 0) {
-                weightGrams = lengthMeters * 2.98;
+            // Безопасное считывание реально выдавленных миллиметров (учитывая, что 0 мм — это тоже число!)
+            const usedMm = (typeof job.filament_used === 'number') ? job.filament_used : (meta.filament_total || 0);
+            const lengthMeters = usedMm / 1000;
+
+            // Расчёт НАСТОЯЩЕГО веса в граммах с учётом реально выдавленных миллиметров
+            let weightGrams = 0;
+            if (meta.filament_total && meta.filament_total > 0 && meta.filament_weight_total && meta.filament_weight_total > 0) {
+                const gramsPerMm = meta.filament_weight_total / meta.filament_total;
+                weightGrams = usedMm * gramsPerMm;
+            } else {
+                weightGrams = lengthMeters * 2.98; // ~2.98г/м для 1.75мм PLA/PETG
             }
 
             const printTime = job.print_duration || 0;
@@ -677,3 +684,11 @@
 </script>
 </body>
 </html>
+
+http://192.168.88.211/spools.html   640:480
+ sudo rm ~/fluidd/spools.html
+ sudo cp ~/printer_data/config/spools.html ~/fluidd/spools.html
+
+
+sudo cp ~/printer_data/config/qidiethernet.html ~/fluidd/qidiethernet.html
+sudo rm ~/fluidd/qidiethernet.html

@@ -550,6 +550,7 @@
                     <i class="fa-solid fa-circle-notch fa-spin fa-3x mb-3 text-info d-block"></i>
                     <span class="text-light fs-6 fw-bold d-block mb-1">${t.connectingTitle} (${escapeHtml(ip)})...</span>
                     <span class="text-sub small">${t.connectingSub}</span>
+
                 </td>
             </tr>`;
 
@@ -636,13 +637,17 @@
             // Время последней печати для этой задачи
             const jobTime = job.end_time || job.start_time || 0;
 
-            // Расход филамента (мм -> метры)
-            const lengthMeters = (job.filament_used || meta.filament_total || 0) / 1000;
+            // Безопасное считывание реально выдавленных миллиметров (учитывая, что 0 мм — это тоже число!)
+            const usedMm = (typeof job.filament_used === 'number') ? job.filament_used : (meta.filament_total || 0);
+            const lengthMeters = usedMm / 1000;
 
-            // Расчёт веса в граммах (из метаданных или по плотности)
-            let weightGrams = meta.filament_weight_total || 0;
-            if (!weightGrams || weightGrams <= 0) {
-                weightGrams = lengthMeters * 2.98; // ~3г/м для 1.75мм
+            // Расчёт НАСТОЯЩЕГО веса в граммах с учётом реально выдавленных миллиметров
+            let weightGrams = 0;
+            if (meta.filament_total && meta.filament_total > 0 && meta.filament_weight_total && meta.filament_weight_total > 0) {
+                const gramsPerMm = meta.filament_weight_total / meta.filament_total;
+                weightGrams = usedMm * gramsPerMm;
+            } else {
+                weightGrams = lengthMeters * 2.98; // ~2.98г/м для 1.75мм PLA/PETG
             }
 
             const printTime = job.print_duration || 0;
