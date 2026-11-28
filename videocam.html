@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>QIDI Q2 — Live Cam & HLS TV Stream</title>
+    <!-- Bootstrap 5 CSS & FontAwesome Icons -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-T3c6CoIi6uLrA9TneNEoa7RxnatzjcDSCmG1MXxSR1GAsXEV/Dwwykc2MPK8M2HN" crossorigin="anonymous">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/all.min.css" rel="stylesheet" integrity="sha512-z3gLpd7yknf1YoNbCzqRKc4qyor8gaKU1qmn+CShxbuBusANI9QpRohGBreCFkKxLhei6S9CQXFEbbKuqLg0DA==" crossorigin="anonymous">
+    <!-- HLS.js Library for M3U8 Video Streams -->
+    <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
+    <style>
+        :root {
+            --bg-dark: #0f1115;
+            --card-bg: rgba(28, 31, 38, 0.9);
+            --border-color: #2d323e;
+            --accent-cyan: #38bdf8;
+            --text-main: #f8fafc;
+        }
+
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            background-color: var(--bg-dark);
+            color: var(--text-main);
+            font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+            overflow: hidden;
+        }
+
+        .main-container {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            background-color: #000;
+        }
+
+        /* Primary Live Webcam Stream */
+        .webcam-stream {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+            display: block;
+        }
+
+        /* Top HLS TV Video Overlay (Picture-in-Picture) */
+        .pip-video-container {
+            position: absolute;
+            top: 12px;
+            right: 12px;
+            width: 480px;
+            max-width: 55vw;
+            aspect-ratio: 16 / 9;
+            background: #000;
+            border: 2px solid var(--accent-cyan);
+            border-radius: 12px;
+            overflow: hidden;
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.8);
+            z-index: 20;
+            transition: all 0.3s ease;
+        }
+
+        .pip-video-player {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            display: block;
+        }
+
+        /* Floating Badge Label */
+        .pip-badge {
+            position: absolute;
+            top: 6px;
+            left: 6px;
+            background: rgba(15, 17, 21, 0.8);
+            color: var(--accent-cyan);
+            font-size: 0.7rem;
+            font-weight: 700;
+            padding: 2px 8px;
+            border-radius: 4px;
+            pointer-events: none;
+            backdrop-filter: blur(4px);
+            z-index: 25;
+        }
+
+        .error-msg {
+            position: absolute;
+            bottom: 6px;
+            left: 6px;
+            right: 6px;
+            background: rgba(220, 53, 69, 0.9);
+            color: #fff;
+            font-size: 0.7rem;
+            padding: 4px 8px;
+            border-radius: 4px;
+            z-index: 30;
+            display: none;
+        }
+
+        @media (max-width: 576px) {
+            .pip-video-container {
+                width: 200px;
+                top: 8px;
+                right: 8px;
+            }
+        }
+    </style>
+</head>
+<body>
+
+<div class="main-container">
+
+    <!-- 1. Live Webcam Stream Background -->
+    <img src="/webcam/?action=stream" id="camStream" class="webcam-stream" alt="QIDI Q2 Live Camera Stream">
+
+    <!-- 2. Overlay HLS TV Video Stream (.m3u8) -->
+    <div class="pip-video-container">
+        <span class="pip-badge"><i class="fa-solid fa-tv me-1"></i>HLS Stream</span>
+        <div id="errorMsg" class="error-msg">CORS Blocked / Invalid Stream</div>
+        <video id="hlsVideo" class="pip-video-player" controls autoplay muted playsinline></video>
+    </div>
+
+</div>
+
+<script>
+    // Тестовая живая HLS M3U8 ссылка (с разрешенными CORS заголовками)
+    const primaryUrl = 'https://nosignal1.antenaplay.ro/hls/fightbox-hd/index.m3u8';
+    const fallbackCorsUrl = 'https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8';
+
+    const video = document.getElementById('hlsVideo');
+    const camStream = document.getElementById('camStream');
+    const errorMsg = document.getElementById('errorMsg');
+
+    camStream.addEventListener('error', () => {
+        console.warn('Relative webcam path unavailable, falling back to port 8080...');
+        camStream.src = 'http://' + (location.hostname || '192.168.88.211') + ':8080/?action=stream';
+    });
+
+    function loadHlsStream(url) {
+        if (Hls.isSupported()) {
+            const hls = new Hls({
+                enableWorker: true,
+                lowLatencyMode: true
+            });
+            hls.loadSource(url);
+            hls.attachMedia(video);
+
+            hls.on(Hls.Events.MANIFEST_PARSED, () => {
+                errorMsg.style.display = 'none';
+                video.muted = true;
+                video.play().catch(e => console.warn('Autoplay error:', e));
+            });
+
+            hls.on(Hls.Events.ERROR, (event, data) => {
+                if (data.fatal) {
+                    console.warn(`HLS Error on ${url}:`, data);
+                    if (url !== fallbackCorsUrl) {
+                        console.log('Switching to CORS-enabled test stream...');
+                        errorMsg.style.display = 'block';
+                        errorMsg.innerText = 'CORS Blocked: Loading Fallback...';
+                        hls.destroy();
+                        loadHlsStream(fallbackCorsUrl);
+                    } else {
+                        errorMsg.style.display = 'block';
+                        errorMsg.innerText = 'Stream Playback Error';
+                    }
+                }
+            });
+        } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
+            video.src = url;
+            video.muted = true;
+            video.play();
+        }
+    }
+
+    loadHlsStream(primaryUrl);
+</script>
+</body>
+</html>

@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>QIDI Q2 — Live Cam & Bassdrive Radio</title>
+    <!-- Bootstrap 5 CSS & FontAwesome Icons -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-T3c6CoIi6uLrA9TneNEoa7RxnatzjcDSCmG1MXxSR1GAsXEV/Dwwykc2MPK8M2HN" crossorigin="anonymous">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/all.min.css" rel="stylesheet" integrity="sha512-z3gLpd7yknf1YoNbCzqRKc4qyor8gaKU1qmn+CShxbuBusANI9QpRohGBreCFkKxLhei6S9CQXFEbbKuqLg0DA==" crossorigin="anonymous">
+    <style>
+        :root {
+            --bg-dark: #0f1115;
+            --card-bg: rgba(28, 31, 38, 0.9);
+            --border-color: #2d323e;
+            --accent-cyan: #38bdf8;
+            --text-main: #f8fafc;
+        }
+
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            background-color: var(--bg-dark);
+            color: var(--text-main);
+            font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+            overflow: hidden;
+        }
+
+        .main-container {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            background-color: #000;
+        }
+
+        /* Live Webcam Stream */
+        .webcam-stream {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+            display: block;
+        }
+
+        /* Top Radio Control Bar */
+        .radio-control-bar {
+            position: absolute;
+            top: 12px;
+            left: 12px;
+            right: 12px;
+            background: var(--card-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            padding: 8px 14px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            z-index: 10;
+            backdrop-filter: blur(8px);
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6);
+        }
+
+        .radio-info {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            overflow: hidden;
+        }
+
+        .radio-icon {
+            width: 32px;
+            height: 32px;
+            border-radius: 50%;
+            background-color: #38bdf8;
+            color: #0f1115;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+            font-size: 0.9rem;
+        }
+
+        .radio-text {
+            line-height: 1.2;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .radio-station {
+            font-size: 0.85rem;
+            font-weight: 700;
+            color: #fff;
+        }
+
+        .radio-sub {
+            font-size: 0.75rem;
+            color: #94a3b8;
+        }
+
+        .play-btn {
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            background-color: var(--accent-cyan);
+            border: none;
+            color: #0f1115;
+            font-size: 1rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            flex-shrink: 0;
+        }
+
+        .play-btn:hover {
+            transform: scale(1.08);
+            box-shadow: 0 0 14px rgba(56, 189, 248, 0.6);
+        }
+
+        .volume-container {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            width: 100px;
+            flex-shrink: 0;
+        }
+
+        .volume-slider {
+            width: 100%;
+            accent-color: var(--accent-cyan);
+            cursor: pointer;
+        }
+
+        @media (max-width: 576px) {
+            .volume-container {
+                display: none;
+            }
+        }
+    </style>
+</head>
+<body>
+
+<div class="main-container">
+
+    <!-- Live Webcam Stream -->
+    <img src="/webcam/?action=stream" id="camStream" class="webcam-stream" alt="QIDI Q2 Live Camera Stream">
+
+    <!-- Top Radio Control Bar -->
+    <div class="radio-control-bar">
+        <div class="radio-info">
+            <div class="radio-icon" id="pulseIcon">
+                <i class="fa-solid fa-radio"></i>
+            </div>
+            <div class="radio-text">
+                <div class="radio-station">Bassdrive.com</div>
+                <div class="radio-sub" id="radioStatus">24/7 Drum & Bass Radio</div>
+            </div>
+        </div>
+
+        <div class="d-flex align-items-center gap-3">
+            <button class="play-btn" id="playBtn" onclick="toggleRadio()" title="Play / Pause">
+                <i class="fa-solid fa-play" id="playIcon" style="margin-left: 2px;"></i>
+            </button>
+
+            <div class="volume-container">
+                <i class="fa-solid fa-volume-high text-secondary small"></i>
+                <input type="range" class="volume-slider" id="volumeSlider" aria-label="Volume" min="0" max="1" step="0.05" value="0.3" oninput="setVolume(this.value)">
+            </div>
+        </div>
+    </div>
+
+</div>
+
+<!-- Bassdrive Audio Stream -->
+<audio id="audioStream" preload="none">
+    <source src="https://bassdrive.radioca.st/stream" type="audio/mpeg">
+    <source src="http://stream.bassdrive.com:8000/" type="audio/mpeg">
+    <source src="http://usa1.bassdrive.com:8000/" type="audio/mpeg">
+</audio>
+
+<script>
+    const audio = document.getElementById('audioStream');
+    const playIcon = document.getElementById('playIcon');
+    const radioStatus = document.getElementById('radioStatus');
+    const pulseIcon = document.getElementById('pulseIcon');
+    const volumeSlider = document.getElementById('volumeSlider');
+    const camStream = document.getElementById('camStream');
+
+    let isPlaying = false;
+
+    // Attach camera fallback listener cleanly via JS (resolves IDE warning)
+    camStream.addEventListener('error', () => {
+        console.warn('Relative webcam path unavailable, falling back to port 8080...');
+        camStream.src = 'http://' + (location.hostname || '192.168.88.211') + ':8080/?action=stream';
+    });
+
+    // Auto-start on first user interaction
+    document.addEventListener('click', () => {
+        if (!isPlaying) {
+            playRadio();
+        }
+    }, { once: true });
+
+    function toggleRadio() {
+        if (isPlaying) {
+            pauseRadio();
+        } else {
+            playRadio();
+        }
+    }
+
+    function playRadio() {
+        audio.volume = parseFloat(volumeSlider.value);
+        audio.play().then(() => {
+            isPlaying = true;
+            playIcon.className = 'fa-solid fa-pause';
+            playIcon.style.marginLeft = '0px';
+            radioStatus.innerText = 'Playing Bassdrive...';
+            pulseIcon.style.backgroundColor = '#10b981';
+        }).catch(() => {
+            radioStatus.innerText = 'Press Play to stream';
+        });
+    }
+
+    function pauseRadio() {
+        audio.pause();
+        isPlaying = false;
+        playIcon.className = 'fa-solid fa-play';
+        playIcon.style.marginLeft = '2px';
+        radioStatus.innerText = 'Paused';
+        pulseIcon.style.backgroundColor = '#38bdf8';
+    }
+
+    function setVolume(val) {
+        audio.volume = parseFloat(val);
+    }
+</script>
+</body>
+</html>
