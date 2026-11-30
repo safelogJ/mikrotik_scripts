@@ -1,0 +1,577 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>QIDI Q2 — Анализ стоимости и энергоресурсов печати</title>
+    <!-- Bootstrap 5 CSS & FontAwesome Icons -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-T3c6CoIi6uLrA9TneNEoa7RxnatzjcDSCmG1MXxSR1GAsXEV/Dwwykc2MPK8M2HN" crossorigin="anonymous">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/all.min.css" rel="stylesheet" integrity="sha512-z3gLpd7yknf1YoNbCzqRKc4qyor8gaKU1qmn+CShxbuBusANI9QpRohGBreCFkKxLhei6S9CQXFEbbKuqLg0DA==" crossorigin="anonymous">
+    <!-- JSZip библиотека для распаковки .3mf архивов -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js" integrity="sha512-XMVd28F1oH/O71fzwBZVnELfIbeVs14T5DPUX70RFunSiyGYHBPyZ5kuYvLXPkE6OmgLH16/kzXupH63BL58vg==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+    <style>
+        :root {
+            --bg-dark: #121418;
+            --card-bg: #1c1f26;
+            --border-color: #2d323e;
+            --accent-blue: #0d6efd;
+            --accent-cyan: #38bdf8;
+            --accent-green: #198754;
+            --accent-warning: #ffc107;
+            --accent-danger: #dc3545;
+            --text-main: #f8fafc;
+            --text-sub: #cbd5e1;
+            --text-muted: #94a3b8;
+        }
+
+        body {
+            background-color: var(--bg-dark);
+            color: var(--text-main);
+            font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+            padding-bottom: 40px;
+        }
+
+        .navbar {
+            background-color: var(--card-bg);
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        .kpi-card {
+            background-color: var(--card-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            padding: 16px 20px;
+        }
+
+        .kpi-title {
+            font-size: 0.8rem;
+            color: var(--text-sub);
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            margin-bottom: 6px;
+            font-weight: 600;
+        }
+
+        .kpi-value {
+            font-size: 1.6rem;
+            font-weight: 700;
+        }
+
+        .card-custom {
+            background-color: var(--card-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            padding: 20px;
+        }
+
+        .table-dark {
+            --bs-table-bg: #1c1f26;
+            --bs-table-hover-bg: #252a36;
+            --bs-table-border-color: #2d323e;
+            color: #e2e8f0;
+        }
+
+        /* Поля ввода стоимости — жестко фиксированная ширина без сжатия */
+        .cost-input {
+            width: 95px !important;
+            min-width: 95px !important;
+            flex-shrink: 0 !important;
+            background-color: #121418 !important;
+            border-color: #2d323e !important;
+            color: #f8fafc !important;
+            font-family: monospace;
+        }
+
+        .cost-input:focus {
+            border-color: var(--accent-cyan) !important;
+            box-shadow: 0 0 8px rgba(56, 189, 248, 0.4);
+        }
+
+        /* Картинка превью модели из 3MF архива */
+        .model-preview-img {
+            width: 90%;
+            max-width: 90%;
+            height: auto;
+            max-height: 480px;
+            object-fit: contain;
+            border-radius: 12px;
+            border: 1px solid var(--border-color);
+            background-color: #121418;
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6);
+            display: block;
+            margin: 0 auto;
+        }
+
+        .debug-box {
+            background-color: #11151c;
+            border: 1px dashed #3f4758;
+            border-radius: 8px;
+            padding: 12px 16px;
+            font-family: monospace;
+            font-size: 0.78rem;
+            color: #a5b4fc;
+            max-height: 250px;
+            overflow-y: auto;
+        }
+
+        .youtube-btn {
+            border-radius: 8px;
+            font-weight: 600;
+            transition: all 0.2s ease;
+        }
+
+        .youtube-btn:hover {
+            background-color: #ff0000;
+            border-color: #ff0000;
+            color: #fff;
+            box-shadow: 0 0 12px rgba(255, 0, 0, 0.4);
+        }
+
+        @media (max-width: 768px) {
+            .cost-label-text {
+                font-size: 0.8rem !important;
+            }
+            .model-preview-img {
+                width: 98%;
+                max-width: 98%;
+            }
+        }
+    </style>
+</head>
+<body>
+
+<!-- Навбар -->
+<nav class="navbar navbar-expand-lg navbar-dark mb-3">
+    <div class="container-fluid px-3 d-flex justify-content-between align-items-center">
+        <div class="d-flex align-items-center gap-2">
+            <a class="navbar-brand fw-bold d-flex align-items-center gap-2 mb-0 fs-6" href="#">
+                <i class="fa-solid fa-calculator text-primary"></i>
+                <span>QIDI Q2 — Себестоимость и Энергоресурсы печати</span>
+            </a>
+
+            <a href="https://youtu.be/epEizZNLkAk" target="_blank" rel="noopener noreferrer" class="btn btn-outline-danger btn-sm youtube-btn d-flex align-items-center gap-1 ms-1 py-0 px-2" style="font-size: 0.75rem;">
+                <i class="fa-brands fa-youtube"></i>
+                <span>YouTube</span>
+            </a>
+        </div>
+
+        <button class="btn btn-outline-secondary btn-sm py-0 px-2" style="font-size: 0.75rem;" onclick="loadPrintDetails()">
+            <i class="fa-solid fa-rotate me-1"></i> Обновить
+        </button>
+    </div>
+</nav>
+
+<div class="container-fluid px-3">
+
+    <!-- KPI Карточки себестоимости -->
+    <div class="row g-2 mb-3">
+        <div class="col-6 col-md-3">
+            <div class="kpi-card">
+                <div class="kpi-title"><i class="fa-solid fa-coins text-warning me-1"></i>Итоговая себестоимость</div>
+                <div class="kpi-value text-warning" id="kpiTotalCost">0.00 руб</div>
+                <div class="small text-muted mt-1" style="font-size: 0.75rem;" id="kpiFileName">Файл: —</div>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="kpi-card">
+                <div class="kpi-title"><i class="fa-solid fa-box text-info me-1"></i>Стоимость пластика</div>
+                <div class="kpi-value text-info" id="kpiFilamentCost">0.00 руб</div>
+                <div class="small text-muted mt-1" style="font-size: 0.75rem;" id="kpiFilamentWeight">Расход: 0.00 г</div>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="kpi-card">
+                <div class="kpi-title"><i class="fa-solid fa-bolt text-success me-1"></i>Расход электричества</div>
+                <div class="kpi-value text-success" id="kpiPowerCost">0.00 руб</div>
+                <div class="small text-muted mt-1" style="font-size: 0.75rem;" id="kpiPowerKwh">Энергия: 0.000 кВт·ч</div>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="kpi-card">
+                <div class="kpi-title"><i class="fa-solid fa-clock text-primary me-1"></i>Время печати</div>
+                <div class="kpi-value text-primary" id="kpiPrintTime">0ч 0м</div>
+                <div class="small text-muted mt-1" style="font-size: 0.75rem;" id="kpiStatus">Статус: Загрузка...</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Интерактивные настройки стоимости -->
+    <div class="card-custom mb-3">
+        <h6 class="fw-bold mb-3"><i class="fa-solid fa-sliders text-warning me-2"></i>Параметры расчёта стоимости</h6>
+        <div class="row g-2 align-items-center">
+            <div class="col-12 col-md-4 d-flex align-items-center justify-content-between justify-content-md-start gap-2">
+                <label for="inputFilamentPrice" class="form-label mb-0 text-truncate small text-sub cost-label-text"><i class="fa-solid fa-tag me-1 text-info"></i>Цена 1 кг (руб):</label>
+                <input type="number" id="inputFilamentPrice" class="form-control form-control-sm cost-input" value="0" step="10" oninput="recalculateCosts()">
+            </div>
+            <div class="col-12 col-md-4 d-flex align-items-center justify-content-between justify-content-md-start gap-2">
+                <label for="inputTariff" class="form-label mb-0 text-truncate small text-sub cost-label-text"><i class="fa-solid fa-plug me-1 text-success"></i>Тариф (руб/кВт·ч):</label>
+                <input type="number" id="inputTariff" class="form-control form-control-sm cost-input" value="7.60" step="0.1" oninput="recalculateCosts()">
+            </div>
+            <div class="col-12 col-md-4 text-start text-md-end mt-2 mt-md-0">
+                <span class="badge bg-dark border border-secondary text-sub p-2" id="slicerCostTag">Слайсер: — руб/кг</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Детальная таблица факторов нагрузки -->
+    <div class="table-card mb-3">
+        <div class="table-responsive">
+            <table class="table table-dark table-hover align-middle mb-0">
+                <thead>
+                <tr>
+                    <th>Параметр печати</th>
+                    <th>Значение из файла / API</th>
+                    <th>Пиковая / Расчётная мощность</th>
+                    <th>Вклад в стоимость</th>
+                </tr>
+                </thead>
+                <tbody id="detailsTbody">
+                <tr>
+                    <td colspan="4" class="text-center py-4">
+                        <i class="fa-solid fa-circle-notch fa-spin fa-2x mb-2 text-info d-block"></i>
+                        <span>Чтение данных свежей печати...</span>
+                    </td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Блок 3D-Превью модели из файла .3mf (появляется ТОЛЬКО если картинка найдена!) -->
+    <div class="card-custom mb-3" id="previewCard" style="display: none;">
+        <div class="d-flex justify-content-between align-items-center mb-3 border-bottom border-secondary pb-2">
+            <h6 class="fw-bold mb-0 text-info">
+                <i class="fa-solid fa-cubes me-2"></i>Визуальное 3D-превью напечатанной модели
+            </h6>
+            <span class="badge bg-dark border border-secondary text-sub font-monospace" id="previewFileNameTag">—</span>
+        </div>
+        <div class="text-center">
+            <img id="modelPreviewImg" class="model-preview-img" alt="3D Model Preview" src="">
+        </div>
+    </div>
+
+    <!-- Блок Отладочной Информации Парсинга (Для включения убрать d-none) -->
+    <div class="card-custom d-none">
+        <h6 class="fw-bold mb-2 text-info"><i class="fa-solid fa-bug me-2"></i>Отладочная информация парсинга файла:</h6>
+        <div class="debug-box" id="debugBox">Загрузка данных парсера...</div>
+    </div>
+
+</div>
+
+<script>
+    let currentJobData = null;
+    let currentMetaData = null;
+    let debugLog = [];
+
+    window.addEventListener('DOMContentLoaded', () => {
+        // Скрытие карточки превью при ошибке загрузки изображения
+        const modelPreviewImg = document.getElementById('modelPreviewImg');
+        if (modelPreviewImg) {
+            modelPreviewImg.addEventListener('error', () => {
+                document.getElementById('previewCard').style.display = 'none';
+            });
+        }
+        loadPrintDetails();
+    });
+
+    function logDebug(msg) {
+        debugLog.push(`[${new Date().toLocaleTimeString()}] ${msg}`);
+        const debugBox = document.getElementById('debugBox');
+        if (debugBox) {
+            debugBox.innerHTML = debugLog.join('<br>');
+            debugBox.scrollTop = debugBox.scrollHeight;
+        }
+    }
+
+    /**
+     * Динамическое получение / подгрузка библиотеки JSZip
+     */
+    async function getJSZip() {
+        if (typeof window.JSZip !== 'undefined') return window.JSZip;
+        return new Promise((resolve, reject) => {
+            const script = document.createElement('script');
+            script.src = 'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js';
+            script.onload = () => resolve(window.JSZip);
+            script.onerror = () => reject(new Error('Загрузка JSZip заблокирована.'));
+            document.head.appendChild(script);
+        });
+    }
+
+    /**
+     * Вычитывание самой свежей записи из истории Moonraker API и детальный сканинг всего файла G-кода
+     */
+    async function loadPrintDetails() {
+        const tbody = document.getElementById('detailsTbody');
+        const previewCard = document.getElementById('previewCard');
+        const modelPreviewImg = document.getElementById('modelPreviewImg');
+        const previewFileNameTag = document.getElementById('previewFileNameTag');
+
+        // Сбрасываем показ превью перед загрузкой
+        previewCard.style.display = 'none';
+        modelPreviewImg.src = '';
+
+        debugLog = [];
+        logDebug('Старт чтения истории Moonraker API...');
+
+        try {
+            // 1. Считываем всю историю печатей
+            const historyRes = await fetch('/server/history/list?limit=10000');
+            if (!historyRes.ok) throw new Error(`HTTP Error: ${historyRes.status}`);
+
+            const historyJson = await historyRes.json();
+            let jobsList = historyJson.result?.jobs || [];
+
+            if (jobsList.length === 0) {
+                document.getElementById('kpiFileName').innerText = 'Файл: Не найден';
+                logDebug('История печатей Moonraker пуста.');
+                return;
+            }
+
+            // Сортировка: Самая свежая печать на позицию 0
+            jobsList.sort((a, b) => {
+                const timeA = a.start_time || a.end_time || 0;
+                const timeB = b.start_time || b.end_time || 0;
+                return timeB - timeA;
+            });
+
+            currentJobData = jobsList[0];
+            const fileName = currentJobData.filename || '—';
+            document.getElementById('kpiFileName').innerText = `Файл: ${fileName}`;
+            previewFileNameTag.innerText = fileName;
+            logDebug(`Найдена свежайшая печать #${currentJobData.job_id || '?'}, файл: "${fileName}"`);
+
+            // 2. Метаданные Moonraker API
+            try {
+                const metaRes = await fetch(`/server/files/metadata?filename=${encodeURIComponent(fileName)}`);
+                if (metaRes.ok) {
+                    const metaJson = await metaRes.json();
+                    currentMetaData = metaJson.result || {};
+                    logDebug(`Moonraker Metadata API ответил успешно.`);
+                }
+            } catch (e) {
+                currentMetaData = currentJobData.metadata || {};
+            }
+
+            // 3. Распаковка .3mf архива в памяти и чтение картинки plate_1.png
+            if (fileName !== '—') {
+                try {
+                    const downloadUrl = `/server/files/gcodes/${encodeURIComponent(fileName)}`;
+                    logDebug(`Скачивание файла печати: ${downloadUrl}`);
+
+                    const archiveRes = await fetch(downloadUrl);
+                    if (archiveRes.ok) {
+                        const blob = await archiveRes.blob();
+                        logDebug(`Файл скачан (${blob.size} байт). Сканирование архива...`);
+
+                        let gcodeText = '';
+
+                        // Разбор архива .3mf
+                        if (fileName.toLowerCase().endsWith('.3mf') || fileName.toLowerCase().endsWith('.zip')) {
+                            const JSZipLib = await getJSZip();
+                            const zip = await JSZipLib.loadAsync(blob);
+
+                            // Извлекаем картинку превью из архива (plate_1.png, thumbnail.png и т.д.)
+                            const imgFile = zip.file(/plate_1\.png$/i)[0] || zip.file(/thumbnail.*\.png$/i)[0] || zip.file(/\.png$/i)[0];
+                            if (imgFile) {
+                                const base64Data = await imgFile.async('base64');
+                                modelPreviewImg.src = `data:image/png;base64,${base64Data}`;
+                                previewCard.style.display = 'block';
+                                logDebug(` НАХОДКА! Превью картинка "${imgFile.name}" успешно отображена!`);
+                            } else {
+                                logDebug(' Внимание: Внутри .3mf файла картинка .png не найдена, блок превью скрыт.');
+                            }
+
+                            // Извлекаем текстовый G-код
+                            let gcodeFile = zip.file(/plate_\d+\.gcode$/i)[0] || zip.file(/\.gcode$/i)[0];
+                            if (gcodeFile) {
+                                logDebug(` Извлечение G-кода из 3MF: "${gcodeFile.name}"`);
+                                gcodeText = await gcodeFile.async('string');
+                            }
+                        } else {
+                            gcodeText = await blob.text();
+                        }
+
+                        if (gcodeText) {
+                            logDebug(`Текст G-кода доступен! Длина: ${gcodeText.length} символов.`);
+
+                            // Парсинг ; filament_cost = 776
+                            const costMatches = gcodeText.match(/;\s*filament_cost\s*=\s*([\d.]+)/ig) || gcodeText.match(/filament_cost["']?\s*:\s*([\d.]+)/ig) || [];
+                            if (costMatches.length > 0) {
+                                const lastCostStr = costMatches[costMatches.length - 1];
+                                const valMatch = lastCostStr.match(/[\d.]+/);
+                                if (valMatch) {
+                                    currentMetaData.parsed_filament_cost = parseFloat(valMatch[0]);
+                                    logDebug(` НАХОДКА! Найдена цена пластика из G-кода: ${valMatch[0]} руб/кг`);
+                                }
+                            }
+
+                            // Сканирование исполнительных температур сопла M104 S... / M109 S... / PRINT_START HOTEND=...
+                            let maxNozzle = 0;
+                            const nozzleMatches = gcodeText.match(/(?:M104|M109)\s*S(\d+)|PRINT_START[^\n]*\bHOTEND=(\d+)/ig) || [];
+                            nozzleMatches.forEach(m => {
+                                const matchVal = m.match(/\d+/g);
+                                if (matchVal) {
+                                    const val = parseFloat(matchVal[matchVal.length - 1]);
+                                    if (val >= 150 && val <= 350 && val > maxNozzle) maxNozzle = val;
+                                }
+                            });
+                            if (maxNozzle > 0) {
+                                currentMetaData.max_nozzle_temp = maxNozzle;
+                                logDebug(` НАХОДКА! Пиковая температура сопла из G-кода: ${maxNozzle} °C`);
+                            }
+
+                            // Сканирование исполнительных температур стола M140 S... / M190 S... / PRINT_START BED=...
+                            let maxBed = 0;
+                            const bedMatches = gcodeText.match(/(?:M140|M190)\s*S(\d+)|PRINT_START[^\n]*\bBED=(\d+)/ig) || [];
+                            bedMatches.forEach(m => {
+                                const matchVal = m.match(/\d+/g);
+                                if (matchVal) {
+                                    const val = parseFloat(matchVal[matchVal.length - 1]);
+                                    if (val >= 30 && val <= 130 && val > maxBed) maxBed = val;
+                                }
+                            });
+                            if (maxBed > 0) {
+                                currentMetaData.max_bed_temp = maxBed;
+                                logDebug(` НАХОДКА! Пиковая температура стола из G-кода: ${maxBed} °C`);
+                            }
+                        }
+                    }
+                } catch (e) {
+                    logDebug(` Ошибка считывания файла G-кода: ${e.message}`);
+                }
+            }
+
+            // Подстановка подтянутых значений
+            const slicerFilamentCost = currentMetaData.parsed_filament_cost || currentMetaData.filament_cost || currentMetaData.raw_filament_cost || 0;
+            if (slicerFilamentCost > 0) {
+                document.getElementById('inputFilamentPrice').value = slicerFilamentCost.toFixed(0);
+                document.getElementById('slicerCostTag').innerText = `Слайсер: ${slicerFilamentCost.toFixed(0)} руб/кг`;
+            } else {
+                document.getElementById('inputFilamentPrice').value = '0';
+                document.getElementById('slicerCostTag').innerText = `Слайсер: Не указано`;
+            }
+
+            recalculateCosts();
+
+        } catch (err) {
+            console.error('Ошибка загрузки метаданных печати:', err);
+            logDebug(` КРИТИЧЕСКАЯ ОШИБКА: ${err.message}`);
+            tbody.innerHTML = `
+                <tr>
+                    <td colspan="4" class="text-center py-4 text-danger fw-bold">
+                        <i class="fa-solid fa-triangle-exclamation fa-2x mb-2 d-block"></i>
+                        <span>Не удалось загрузить данные печати. Проверьте соединение с Moonraker.</span>
+                    </td>
+                </tr>`;
+        }
+    }
+
+    /**
+     * Пересчет себестоимости пластика, энергоресурсов и отображение таблицы
+     */
+    function recalculateCosts() {
+        if (!currentJobData) return;
+
+        const tbody = document.getElementById('detailsTbody');
+        const meta = currentMetaData || currentJobData.metadata || {};
+
+        const filamentPricePerKg = parseFloat(document.getElementById('inputFilamentPrice').value) || 0;
+        const electricityTariff = parseFloat(document.getElementById('inputTariff').value) || 0;
+
+        // 1. Длительность печати (в секундах)
+        const durationSec = currentJobData.print_duration || currentJobData.total_duration || meta.estimated_time || 0;
+        const durationHours = durationSec / 3600;
+
+        // 2. Фактически выдавленный филамент (в мм)
+        const usedMm = (typeof currentJobData.filament_used === 'number') ? currentJobData.filament_used : (meta.filament_total || 0);
+        const lengthMeters = usedMm / 1000;
+
+        // 3. Фактический вес выдавленного филамента (в граммах)
+        let weightGrams = 0;
+        if (meta.filament_total && meta.filament_total > 0 && meta.filament_weight_total && meta.filament_weight_total > 0) {
+            const gramsPerMm = meta.filament_weight_total / meta.filament_total;
+            weightGrams = usedMm * gramsPerMm;
+        } else {
+            weightGrams = lengthMeters * 2.98; // Плотность 2.98г/м для 1.75мм
+        }
+
+        // Стоимость израсходованного пластика
+        const totalFilamentCost = (weightGrams / 1000) * filamentPricePerKg;
+
+        // 4. Поиск НАИБОЛЬШЕЙ температуры из файла G-кода или метаданных
+        const bedTemp = Math.max(
+            meta.max_bed_temp || 0,
+            parseFloat(meta.first_layer_bed_temp || meta.bed_temperature || 0)
+        );
+
+        const hotendTemp = Math.max(
+            meta.max_nozzle_temp || 0,
+            parseFloat(meta.first_layer_extruder_temp || meta.nozzle_temperature || 0)
+        );
+
+        const chamberTemp = parseFloat(meta.chamber_temp || meta.chamber_temperature || 0);
+
+        // Расчёт электропотребления (в Ваттах):
+        const electronicsPower = (durationSec > 0) ? 35 : 0;
+        const hotendPower = hotendTemp > 0 ? (20 + Math.max(0, (hotendTemp - 200) * 0.1)) : 0;
+        const bedPower = bedTemp > 0 ? Math.min(300, 35 + (bedTemp * 1.25)) : 0;
+        const chamberPower = chamberTemp > 0 ? 150 : 0;
+
+        const totalPowerWatts = electronicsPower + hotendPower + bedPower + chamberPower;
+
+        // Расчёт потраченной энергии в кВт·ч:
+        const totalKwh = (totalPowerWatts * durationSec) / 3600000;
+        const totalElectricityCost = totalKwh * electricityTariff;
+
+        // Итоговая себестоимость:
+        const totalPrintCost = totalFilamentCost + totalElectricityCost;
+
+        // Обновление KPI карточек
+        document.getElementById('kpiTotalCost').innerText = `${totalPrintCost.toFixed(2)} руб`;
+        document.getElementById('kpiFilamentCost').innerText = `${totalFilamentCost.toFixed(2)} руб`;
+        document.getElementById('kpiFilamentWeight').innerText = `Расход: ${weightGrams.toFixed(1)} г (${lengthMeters.toFixed(2)} м)`;
+
+        document.getElementById('kpiPowerCost').innerText = `${totalElectricityCost.toFixed(2)} руб`;
+        document.getElementById('kpiPowerKwh').innerText = `Энергия: ${totalKwh.toFixed(3)} кВт·ч`;
+
+        const hours = Math.floor(durationHours);
+        const mins = Math.floor((durationSec % 3600) / 60);
+        document.getElementById('kpiPrintTime').innerText = `${hours}ч ${mins}м`;
+        document.getElementById('kpiStatus').innerText = `Статус: ${currentJobData.status || 'Завершено'}`;
+
+        // Заполнение детальной таблицы
+        tbody.innerHTML = `
+            <tr>
+                <td><i class="fa-solid fa-hot-tub-person text-danger me-2"></i><b>Температура стола (Bed)</b></td>
+                <td><span class="badge ${bedTemp > 0 ? 'bg-danger' : 'bg-secondary'}">${bedTemp > 0 ? bedTemp.toFixed(0) + ' °C' : '0 °C (Не указано)'}</span></td>
+                <td class="font-monospace text-warning">~${bedPower.toFixed(0)} Вт</td>
+                <td class="font-monospace text-info">${totalPowerWatts > 0 ? ((bedPower / totalPowerWatts) * totalElectricityCost).toFixed(2) : '0.00'} руб</td>
+            </tr>
+            <tr>
+                <td><i class="fa-solid fa-fire text-warning me-2"></i><b>Температура сопла (Hotend)</b></td>
+                <td><span class="badge ${hotendTemp > 0 ? 'bg-warning text-dark' : 'bg-secondary'}">${hotendTemp > 0 ? hotendTemp.toFixed(0) + ' °C' : '0 °C (Не указано)'}</span></td>
+                <td class="font-monospace text-warning">~${hotendPower.toFixed(0)} Вт</td>
+                <td class="font-monospace text-info">${totalPowerWatts > 0 ? ((hotendPower / totalPowerWatts) * totalElectricityCost).toFixed(2) : '0.00'} руб</td>
+            </tr>
+            <tr>
+                <td><i class="fa-solid fa-box-archive text-info me-2"></i><b>Нагрев камеры (Chamber)</b></td>
+                <td><span class="badge ${chamberTemp > 0 ? 'bg-info text-dark' : 'bg-secondary'}">${chamberTemp > 0 ? chamberTemp.toFixed(0) + ' °C' : '0 °C (Выключен)'}</span></td>
+                <td class="font-monospace text-warning">~${chamberPower.toFixed(0)} Вт</td>
+                <td class="font-monospace text-info">${totalPowerWatts > 0 ? ((chamberPower / totalPowerWatts) * totalElectricityCost).toFixed(2) : '0.00'} руб</td>
+            </tr>
+            <tr>
+                <td><i class="fa-solid fa-microchip text-primary me-2"></i><b>Плата, моторы и кулеры</b></td>
+                <td><span class="badge ${electronicsPower > 0 ? 'bg-primary' : 'bg-secondary'}">${electronicsPower > 0 ? 'Постоянная нагрузка' : '0 Вт'}</span></td>
+                <td class="font-monospace text-warning">~${electronicsPower.toFixed(0)} Вт</td>
+                <td class="font-monospace text-info">${totalPowerWatts > 0 ? ((electronicsPower / totalPowerWatts) * totalElectricityCost).toFixed(2) : '0.00'} руб</td>
+            </tr>
+            <tr class="table-active border-top border-secondary">
+                <td><i class="fa-solid fa-calculator text-success me-2"></i><b>ИТОГО (Пластик + Электричество)</b></td>
+                <td><b>${weightGrams.toFixed(1)} г филамента</b></td>
+                <td class="font-monospace text-success fw-bold">~${totalPowerWatts.toFixed(0)} Вт/ч (${totalKwh.toFixed(3)} кВт·ч)</td>
+                <td class="font-monospace text-success fw-bold">${totalPrintCost.toFixed(2)} руб</td>
+            </tr>`;
+    }
+</script>
+</body>
+</html>
